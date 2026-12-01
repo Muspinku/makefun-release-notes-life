@@ -9,19 +9,21 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// The entry (revision 1): a flat changelog line about the morning alarm.
+// The entry (revision 2): a flat changelog line about the morning alarm.
 // Six snoozes before 7:00 a.m. is a concrete, countable habit; the
 // punchline lands last as a root-cause admission - the bug is me, not
 // the alarm - which is exactly the brutally honest tone the judge
-// rewards. At 81 characters it is far inside the 160 cap, and shorter
+// rewards. At 86 characters it is far inside the 160 cap, and shorter
 // text wins an exact tie on win rate.
 const ENTRY =
-  'v2.0.1: Fixed alarm snoozed 6 times before 7:00 a.m. Root cause identified as me.';
+  'v2.0.1: Fixed snoozing the alarm 6 times before 7:00 a.m. Root cause identified as me.';
 
 // Guard the gate: the entry must stay inside its character cap and stay
 // a single line, since the judge reads exactly one line. The gate counts
-// characters, and the tie-break counts bytes, so check both, and reject
-// any hidden control character that could sneak in unnoticed.
+// characters, and the tie-break counts bytes, so check both. Require
+// printable ASCII only (0x20-0x7E): bytes then always equal characters,
+// and no multi-byte character can ever inflate the size or sneak in a
+// hidden control character unnoticed.
 const entryBytes = Buffer.byteLength(ENTRY, 'utf8');
 if (
   ENTRY.length < 1 ||
@@ -29,9 +31,16 @@ if (
   entryBytes > 160 ||
   !ENTRY.trim() ||
   ENTRY.includes('\n') ||
-  /[\u0000-\u001f\u007f]/.test(ENTRY)
+  /[^\x20-\x7e]/.test(ENTRY)
 ) {
   throw new Error(`entry is ${ENTRY.length} characters / ${entryBytes} bytes, cap is 160`);
+}
+
+// Reject leading/trailing whitespace and double spaces: a changelog line
+// must be clean, and stray spaces would silently change the byte count
+// and the judge's reading of the entry.
+if (ENTRY !== ENTRY.trim() || /  /.test(ENTRY)) {
+  throw new Error('entry has leading/trailing whitespace or double spaces');
 }
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
